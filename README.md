@@ -1,0 +1,103 @@
+# A/B Test Analysis — In-Game Store Redesign
+
+**Experimentation / A/B testing case study** demonstrating end-to-end analysis of a randomized controlled experiment: hypothesis, sanity checks, significance testing, confidence intervals, and a ship / no-ship decision.
+
+**Tech stack:** Python · pandas · NumPy · SciPy (`scipy.stats`) · Matplotlib
+
+---
+
+## Business problem
+
+A mobile game studio redesigned its **in-game store layout** and wants to know whether the new design actually drives more players to make a purchase — and whether it meaningfully grows revenue — before rolling it out to 100% of players. Shipping a change that *looks* better but doesn't move the metrics wastes engineering time and risks hurting monetization. The question is decided with a randomized A/B test rather than opinion.
+
+**Hypothesis:** The redesigned store (*treatment*) increases the player conversion rate versus the current store (*control*).
+
+---
+
+## What this project does
+
+1. **Generates a realistic, seeded experiment dataset** (`python/generate_data.py`) — 8,000 players randomized ~50/50 into control and treatment, with conversion, revenue, sessions, days active, and platform.
+2. **Runs a proper experiment analysis** (`python/analyze_experiment.py`):
+   - **Sample-ratio mismatch (SRM) check** — chi-square test that the 50/50 split wasn't broken (a broken split invalidates the whole test).
+   - **Conversion rate** per group with **absolute** (percentage-point) and **relative** lift.
+   - **Two-proportion z-test** for statistical significance at α = 0.05.
+   - **95% confidence interval** for the difference in conversion.
+   - **Revenue per user** comparison with **Welch's t-test** (unequal-variance).
+   - A **dashboard PNG** and a **results summary CSV**.
+
+---
+
+## Key findings
+
+*(Numbers below are the actual output of `analyze_experiment.py` on the seeded dataset.)*
+
+| Metric | Control (current) | Treatment (redesign) | Result |
+|---|---|---|---|
+| Players (n) | 4,043 | 3,957 | Split 50.5% / 49.5% |
+| **Conversion rate** | **9.82%** | **12.38%** | **+2.56 pp / +26.1% relative** |
+| 95% CI for difference | — | — | **[+1.19 pp, +3.94 pp]** |
+| Two-proportion z-test | — | — | z = 3.65, **p = 0.0003 → significant** |
+| Revenue per user | $1.136 | $1.437 | +$0.30 / +26.5% |
+| Revenue t-test (Welch) | — | — | t = 3.01, **p = 0.0027 → significant** |
+| Sample-ratio (SRM) check | — | — | χ² = 0.92, p = 0.34 → **balanced, no SRM** |
+
+![Dashboard](dashboard/dashboard.png)
+
+---
+
+## What the result means
+
+**Decision: ship the redesigned store.**
+
+- The treatment lifts conversion from **9.82% to 12.38%** — a **+26.1% relative** improvement. The two-proportion z-test gives **p = 0.0003**, far below α = 0.05, so this is **statistically significant**: it is very unlikely to be noise.
+- The **95% confidence interval for the lift is [+1.19, +3.94] percentage points**. The entire interval is above zero, so even the conservative end of the estimate is a real, positive gain.
+- **Revenue per user also rose** (+$0.30, +26.5%, p = 0.0027), so the extra conversions translate into more money, not just more free activity.
+- The **sample-ratio mismatch check passes** (p = 0.34), confirming randomization worked and the groups are comparable — so the lift can be attributed to the redesign rather than a skewed assignment.
+
+The lift is significant, positive across both the primary (conversion) and secondary (revenue) metrics, and the CI excludes zero. That is a clear ship signal.
+
+> **Interpreting significance correctly:** a p-value of 0.0003 means that *if the redesign truly had no effect*, we would see a difference this large or larger only about 3 times in 10,000 experiments. It does **not** say there's a 0.03% chance the effect is real — it quantifies evidence against the "no effect" hypothesis. The confidence interval, not the p-value alone, tells us the plausible size of the effect.
+
+---
+
+## How to run
+
+```bash
+# 1. Install dependencies
+pip install pandas numpy scipy matplotlib
+# (on externally-managed environments: pip install scipy --break-system-packages)
+
+# 2. From the project root, regenerate the data (optional — CSV is committed)
+python3 python/generate_data.py
+
+# 3. Run the analysis (prints the report, writes the dashboard + summary)
+python3 python/analyze_experiment.py
+```
+
+Outputs:
+- `dashboard/dashboard.png` — the four-panel dashboard shown above
+- `data/results_summary.csv` — every metric as a tidy key/value table
+
+---
+
+## Repository structure
+
+```
+ab-test-analysis/
+├── README.md
+├── data/
+│   ├── ab_test_data.csv          # simulated experiment dataset (8,000 users, seeded)
+│   └── results_summary.csv       # all computed metrics (generated)
+├── python/
+│   ├── generate_data.py          # creates the seeded dataset
+│   └── analyze_experiment.py     # full A/B analysis + dashboard
+└── dashboard/
+    └── dashboard.png             # generated dashboard
+```
+
+---
+
+## Notes
+
+- **The data is simulated**, generated by `generate_data.py` with a fixed random seed (42) for full reproducibility. It is **modeled on common mobile-game experiment patterns** — a ~10% baseline conversion rate, a modest realistic treatment lift, right-skewed (gamma-distributed) spend among purchasers, and near-50/50 randomized assignment — so the statistical workflow is realistic even though no real user data is used.
+- The analysis methods (two-proportion z-test, confidence interval for a difference in proportions, Welch's t-test, SRM check) are the standard toolkit used in industry experimentation and apply unchanged to a real dataset with the same columns.
